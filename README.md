@@ -80,7 +80,7 @@ ecommerce_02/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/NIVORA-Ecommerce.git
+git clone https://github.com/yuvrajgusain01/NIVORA-Ecommerce.git
 cd NIVORA-Ecommerce
 ```
 
