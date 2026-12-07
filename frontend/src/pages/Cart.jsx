@@ -1,0 +1,9 @@
+import { Link } from "react-router-dom";
+import { imageUrl } from "../services/api";
+import { useCart } from "../context/CartContext";
+export default function Cart(){
+ const {items,update,remove}=useCart();
+ const total=items.reduce((s,i)=>s+Number(i.price||i.variant?.price||i.product_variant?.price||0)*Number(i.quantity||0),0);
+ return <section className="container page-section"><div className="page-title"><span className="eyebrow">YOUR SELECTION</span><h1>Your <em>bag.</em></h1></div>
+ {!items.length?<div className="empty-state"><h2>Your bag is taking a breather.</h2><p>Find something that feels like you.</p><Link className="btn btn-dark" to="/shop">Explore the collection</Link></div>:<div className="cart-layout"><div className="cart-items">{items.map((item,i)=>{const p=item.product||item;const id=item.cart_item_id||item.id||item.item_id;return <article className="cart-row" key={id||i}><img src={imageUrl(p.image_url||p.product?.image_url)} alt=""/><div className="cart-row-info"><h3>{p.product_name||p.product?.product_name||"NIVORA piece"}</h3><p>Size: {item.size||item.variant?.size||"—"}</p><strong>₹{Number(item.price||item.variant?.price||0).toLocaleString("en-IN")}</strong><div className="quantity"><button onClick={()=>update(id,Number(item.quantity)-1)}>−</button><span>{item.quantity}</span><button onClick={()=>update(id,Number(item.quantity)+1)}>+</button></div></div><button className="remove-link" onClick={()=>remove(id)}>Remove</button></article>})}</div><aside className="summary"><h3>Order summary</h3><div><span>Subtotal</span><strong>₹{total.toLocaleString("en-IN")}</strong></div><div><span>Shipping</span><span>Calculated at checkout</span></div><hr/><div className="summary-total"><span>Total</span><strong>₹{total.toLocaleString("en-IN")}</strong></div><Link className="btn btn-dark full-btn" to="/checkout">Continue to checkout</Link></aside></div>}</section>;
+}

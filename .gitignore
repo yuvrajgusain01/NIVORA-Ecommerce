@@ -1,0 +1,62 @@
+
+# ENVIRONMENT VARIABLES & SECRETS
+.env
+.env.*
+!.env.example
+!.env.sample
+
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+serviceAccountKey.json
+service-account.json
+
+# PYTHON
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+env/
+myenv/
+.venv/
+
+# Python testing and cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+
+# FASTAPI & CELERY
+*.log
+celerybeat-schedule
+celerybeat.pid
+
+# REACT / NODE / VITE
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+.npm/
+
+# TEMPORARY FILES
+*.tmp
+*.bak
+*.swp
+*.orig
+
+# LOCAL DEVELOPMENT
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
