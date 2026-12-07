@@ -153,10 +153,7 @@ Base.metadata.create_all(engine)
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED
 )
-def register_user(
-    user_data: UserCreate,
-    db: Session = Depends(get_db)
-):
+def register_user(user_data: UserCreate,db: Session = Depends(get_db)):
     existing_user = db.query(User).filter(
         User.user_email == user_data.user_email
     ).first()
@@ -310,7 +307,7 @@ def login_user(
             )
 
 
-    # CASE 2: EXISTING USER
+    # EXISTING USER
 
     else:
 
@@ -430,9 +427,7 @@ def login_user(
 
 # REFRESH TOKEN
 @app.post("/refresh-token")
-def refresh_access_token(
-    request: RefreshTokenRequest
-):
+def refresh_access_token(request: RefreshTokenRequest):
     supabase = get_supabase_client()
 
     try:
@@ -2133,25 +2128,21 @@ def forgot_password(
 
 # RESET PASSWORD
 @app.post("/reset-password")
-def reset_password(
-    request: ResetPasswordRequest
-):
+def reset_password(request: ResetPasswordRequest):
     supabase = get_supabase_client()
 
     try:
-        # Verify the recovery token received from Supabase email.
         response = supabase.auth.verify_otp({
             "token_hash": request.token,
             "type": "recovery"
         })
 
-        if not response or not response.user:
+        if not response or not response.user or not response.session:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid or expired reset token"
             )
 
-        # Update password in Supabase Auth.
         update_response = supabase.auth.update_user({
             "password": request.new_password
         })
@@ -2169,10 +2160,23 @@ def reset_password(
     except HTTPException:
         raise
 
+
     except Exception as e:
-        print("RESET PASSWORD ERROR:", str(e))
+
+        print("RESET PASSWORD ERROR TYPE:", type(e).__name__)
+
+        print("RESET PASSWORD ERROR:", repr(e))
+
+        print("ERROR MESSAGE:", getattr(e, "message", None))
+
+        print("ERROR CODE:", getattr(e, "code", None))
+
+        print("ERROR STATUS:", getattr(e, "status", None))
 
         raise HTTPException(
+
             status_code=400,
-            detail="Invalid or expired reset token"
+
+            detail="Password reset verification failed"
+
         )

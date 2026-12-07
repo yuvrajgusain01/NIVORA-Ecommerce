@@ -7,7 +7,7 @@ export default function ResetPassword() {
   const [params] = useSearchParams();
 
   // Read token from URL. Never display it in the UI.
-  const token = params.get("token") || "";
+  const token = params.get("token_hash") || "";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
