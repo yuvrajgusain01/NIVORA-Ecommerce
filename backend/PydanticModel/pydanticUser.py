@@ -16,6 +16,7 @@ class UserCreate(BaseModel):
     user_name: str = Field(min_length=3, max_length=50)
     user_email: EmailStr
     password: str = Field(min_length=8)
+    phone_number: str | None = Field(default=None, min_length=8, max_length=16)
 
     @field_validator("user_email")  #decorator -->custom validation will be applied to email field
     @classmethod   #binds method with class thats why first parameter is cls
@@ -49,6 +50,19 @@ class UserCreate(BaseModel):
 
         return value
 
+    @field_validator("phone_number", mode="before")
+    @classmethod
+    def validate_phone_number(cls, value):
+        if value is None or not str(value).strip():
+            return None
+
+        value = str(value).strip()
+
+        if not re.fullmatch(r"\+?[1-9]\d{7,14}", value):
+            raise ValueError("Enter a valid phone number with country code.")
+
+        return value
+
 
 #Login
 class UserLogin(BaseModel):
@@ -65,6 +79,7 @@ class UserResponse(BaseModel):
     user_id: int
     user_name: str
     user_email: EmailStr
+    phone_number: str | None = None
     role: str
     is_active: bool
 

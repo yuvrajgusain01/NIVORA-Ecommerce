@@ -173,8 +173,9 @@ def register_user(user_data: UserCreate,db: Session = Depends(get_db)):
             "password": user_data.password,
             "options": {
                 "data": {
-                    "user_name": user_data.user_name
-                }
+                "user_name": user_data.user_name,
+                "phone_number": user_data.phone_number
+            }
             }
         })
 
@@ -677,8 +678,6 @@ def create_product(
             status_code=500,
             detail="Failed to create product"
         )
-
-
 @app.post(
     "/products/{product_id}/variants",
     response_model=ProductVariantResponse,
@@ -1398,6 +1397,164 @@ def clear_cart(
             status_code=500,
             detail="Failed to clear cart"
         )
+
+
+@app.get("/admin/dashboard")
+def get_admin_dashboard(
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin)
+):
+    try:
+        # 1. Total revenue from successful payments only
+        total_revenue = db.query(
+            func.coalesce(func.sum(Payment.amount), 0)
+        ).filter(
+            Payment.status == "Paid"
+        ).scalar()
+
+        # 2. Total orders
+        total_orders = db.query(Order).count()
+
+        # 3. Pending orders
+        pending_orders = db.query(Order).filter(
+            Order.status == "Pending"
+        ).count()
+
+        # 4. Total customers
+        total_customers = db.query(User).filter(
+            User.role == "customer"
+        ).count()
+
+        # 5. Active products
+        total_products = db.query(Product).filter(
+            Product.is_active.is_(True)
+        ).count()
+
+        # 6. Low-stock variants (5 or fewer units)
+        low_stock_query = (
+            db.query(ProductVariant, Product.product_name)
+            .join(Product)
+            .filter(
+                Product.is_active.is_(True),
+                ProductVariant.stock <= 5
+            )
+            .order_by(ProductVariant.stock.asc())
+        )
+
+        low_stock_count = low_stock_query.count()
+
+        low_stock_items = low_stock_query.limit(10).all()
+
+        low_stock_products = [
+            {
+                "variant_id": variant.variant_id,
+                "product_name": product_name,
+                "size": variant.size,
+                "stock": variant.stock
+            }
+            for variant, product_name in low_stock_items
+        ]
+
+        # 7. Recent orders
+        recent_order_rows = (
+            db.query(Order, User)
+            .join(User, Order.user_id == User.user_id)
+            .order_by(Order.created_at.desc())
+            .limit(8)
+            .all()
+        )
+
+        recent_orders = [
+            {
+                "order_id": order.order_id,
+                "order_number": order.order_number,
+                "customer_name": user.user_name,
+                "customer_email": user.user_email,
+                "total_amount": float(order.total_amount),
+                "status": order.status,
+                "created_at": order.created_at.isoformat()
+            }
+            for order, user in recent_order_rows
+        ]
+
+        # 8. Monthly paid sales for the last 6 calendar months
+        now = datetime.now(timezone.utc)
+
+        current_month = now.replace(
+            day=1,
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+        )
+
+        months = [current_month]
+
+        for _ in range(5):
+            previous_month = (
+                months[-1] - timedelta(days=1)
+            ).replace(day=1)
+
+            months.append(previous_month)
+
+        months.reverse()
+        start_date = months[0]
+
+        monthly_rows = (
+            db.query(
+                func.date_trunc(
+                    "month", Payment.created_at
+                ).label("month"),
+                func.sum(Payment.amount).label("revenue")
+            )
+            .filter(
+                Payment.status == "Paid",
+                Payment.created_at >= start_date
+            )
+            .group_by(
+                func.date_trunc("month", Payment.created_at)
+            )
+            .order_by(
+                func.date_trunc("month", Payment.created_at)
+            )
+            .all()
+        )
+
+        monthly_revenue_map = {
+            row.month.strftime("%Y-%m"): float(row.revenue or 0)
+            for row in monthly_rows
+        }
+
+        monthly_sales = [
+            {
+                "month": month.strftime("%b %Y"),
+                "revenue": monthly_revenue_map.get(
+                    month.strftime("%Y-%m"), 0
+                )
+            }
+            for month in months
+        ]
+
+        return {
+            "total_revenue": float(total_revenue or 0),
+            "total_orders": total_orders,
+            "pending_orders": pending_orders,
+            "total_customers": total_customers,
+            "total_products": total_products,
+            "low_stock_count": low_stock_count,
+            "low_stock_products": low_stock_products,
+            "recent_orders": recent_orders,
+            "monthly_sales": monthly_sales
+        }
+
+    except Exception as e:
+        print("ADMIN DASHBOARD ERROR:", str(e))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to load admin dashboard"
+        )
+
 
 
 # ORDER ENDPOINTS

@@ -28,6 +28,8 @@ class User(Base):
     user_name = Column(String(50), nullable=False)
     user_email = Column(String(100), unique=True, nullable=False, index=True)
 
+    phone_number = Column(String(16), nullable=True)
+
     # Supabase Auth user UUID
     supabase_uid = Column(
         UUID(as_uuid=False),
@@ -50,7 +52,6 @@ class User(Base):
     )
 
     orders = relationship("Order", back_populates="user")
-
 
 # CATEGORY MODEL
 
@@ -213,7 +214,6 @@ class CartItem(Base):
         "ProductVariant",
         back_populates="cart_items"
     )
-
 
 # ORDER MODEL
 
