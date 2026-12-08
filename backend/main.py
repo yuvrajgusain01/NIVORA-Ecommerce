@@ -1927,7 +1927,7 @@ def verify_payment(
         payment = db.query(Payment).join(Order).filter(
             Payment.gateway_order_id == payment_data.razorpay_order_id,
             Order.user_id == current_user.user_id
-        ).first()
+        ).with_for_update().first()
 
         if not payment:
             raise HTTPException(
@@ -1935,18 +1935,21 @@ def verify_payment(
                 detail="Payment record not found"
             )
 
-        if payment.status != "Created":
+        # Only Created or Paid payments can be verified here.
+        if payment.status not in ["Created", "Paid"]:
             raise HTTPException(
                 status_code=400,
-                detail="Payment has already been processed"
+                detail=f"Payment cannot be verified. Current status: {payment.status}"
             )
 
+        # Verify Razorpay signature
         client.utility.verify_payment_signature({
             "razorpay_order_id": payment_data.razorpay_order_id,
             "razorpay_payment_id": payment_data.razorpay_payment_id,
             "razorpay_signature": payment_data.razorpay_signature
         })
 
+        # Fetch actual payment details from Razorpay
         razorpay_payment = client.payment.fetch(
             payment_data.razorpay_payment_id
         )
@@ -1969,35 +1972,92 @@ def verify_payment(
                 detail="Payment currency mismatch"
             )
 
-        payment.gateway_payment_id = payment_data.razorpay_payment_id
+        # Payment must actually be captured
+        if razorpay_payment["status"] != "captured":
+            if payment.status == "Paid":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Payment status mismatch"
+                )
 
-        if razorpay_payment["status"] == "captured":
-            payment.status = "Paid"
-            payment.order.status = "Confirmed"
+            if razorpay_payment["status"] == "authorized":
+                payment.status = "Authorized"
+            else:
+                payment.status = "Failed"
 
-            tracking_update = OrderTracking(
-                order_id=payment.order.order_id,
-                status="Confirmed",
-                description=(
-                    "Your payment was successful and your order is confirmed."
-                ),
-                location="NIVORA"
+            payment.gateway_payment_id = payment_data.razorpay_payment_id
+
+            db.commit()
+
+            return {
+                "message": "Payment verification completed",
+                "payment_status": payment.status,
+                "order_status": payment.order.status
+            }
+
+        # Prevent a different payment ID from replacing an existing one
+        if (
+            payment.gateway_payment_id
+            and payment.gateway_payment_id != payment_data.razorpay_payment_id
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Payment ID mismatch"
             )
 
-            db.add(tracking_update)
+        # Webhook may have already marked this payment as Paid
+        if payment.status == "Paid":
 
-        elif razorpay_payment["status"] == "authorized":
-            payment.status = "Authorized"
+            # Ensure order status is consistent
+            payment.order.status = "Confirmed"
 
-        else:
-            payment.status = "Failed"
+            # Avoid duplicate tracking entries
+            existing_tracking = db.query(OrderTracking).filter(
+                OrderTracking.order_id == payment.order.order_id,
+                OrderTracking.status == "Confirmed"
+            ).first()
+
+            if not existing_tracking:
+                tracking_update = OrderTracking(
+                    order_id=payment.order.order_id,
+                    status="Confirmed",
+                    description=(
+                        "Your payment was successful and your order is confirmed."
+                    ),
+                    location="NIVORA"
+                )
+                db.add(tracking_update)
+
+            db.commit()
+
+            return {
+                "message": "Payment already verified successfully",
+                "payment_status": "Paid",
+                "order_status": "Confirmed"
+            }
+
+        # First successful verification
+        payment.gateway_payment_id = payment_data.razorpay_payment_id
+        payment.status = "Paid"
+        payment.order.status = "Confirmed"
+
+        tracking_update = OrderTracking(
+            order_id=payment.order.order_id,
+            status="Confirmed",
+            description=(
+                "Your payment was successful and your order is confirmed."
+            ),
+            location="NIVORA"
+        )
+
+        db.add(tracking_update)
 
         db.commit()
 
         return {
-            "message": "Payment verification completed",
-            "payment_status": payment.status,
-            "order_status": payment.order.status
+            "message": "Payment verification successful",
+            "payment_status": "Paid",
+            "order_status": "Confirmed"
         }
 
     except SignatureVerificationError:
@@ -2011,8 +2071,10 @@ def verify_payment(
         db.rollback()
         raise
 
-    except Exception:
+    except Exception as e:
         db.rollback()
+        print("Payment verification error:", str(e))
+
         raise HTTPException(
             status_code=500,
             detail="Payment verification failed"
