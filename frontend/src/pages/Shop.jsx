@@ -198,7 +198,6 @@ export default function Shop() {
             <option value="">All Seasons</option>
             <option value="Summer">Summer</option>
             <option value="Winter">Winter</option>
-            <option value="All Season">All Season</option>
           </select>
         </div>
 

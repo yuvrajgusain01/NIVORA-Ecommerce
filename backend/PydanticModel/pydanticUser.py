@@ -53,13 +53,23 @@ class UserCreate(BaseModel):
     @field_validator("phone_number", mode="before")
     @classmethod
     def validate_phone_number(cls, value):
-        if value is None or not str(value).strip():
+
+        if value is None or value == "":
             return None
 
-        value = str(value).strip()
+        value = str(value)
 
-        if not re.fullmatch(r"\+?[1-9]\d{7,14}", value):
-            raise ValueError("Enter a valid phone number with country code.")
+        # Exactly 10 digits, starting with 6-9
+        if not re.fullmatch(r"[6-9]\d{9}", value):
+            raise ValueError(
+                "Phone number must contain exactly 10 digits and start with 6-9."
+            )
+
+        # Reject four or more consecutive identical digits
+        if re.search(r"(\d)\1{3,}", value):
+            raise ValueError(
+                "Phone number cannot contain 4 or more consecutive identical digits."
+            )
 
         return value
 
