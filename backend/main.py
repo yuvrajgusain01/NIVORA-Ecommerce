@@ -2165,6 +2165,7 @@ def refund_payment(
 
 
 # RAZORPAY WEBHOOK
+
 @app.post("/payments/webhook")
 async def razorpay_webhook(
     request: Request,
@@ -2197,38 +2198,64 @@ async def razorpay_webhook(
         event_data = json.loads(body)
         event = event_data.get("event")
 
-        if event not in ["payment.captured", "payment.failed"]:
-            return {
-                "message": "Event ignored"
-            }
+        if event not in [
+            "payment.captured",
+            "payment.failed",
+            "refund.processed",
+            "refund.failed"
+        ]:
+            return {"message": "Event ignored"}
 
-        payment_entity = event_data["payload"]["payment"]["entity"]
+        if event in ["payment.captured", "payment.failed"]:
 
-        payment = db.query(Payment).filter(
-            Payment.gateway_order_id == payment_entity["order_id"]
-        ).with_for_update().first()
+            payment_entity = event_data["payload"]["payment"]["entity"]
 
-        if not payment:
-            raise HTTPException(
-                status_code=404,
-                detail="Payment record not found"
-            )
+            payment = db.query(Payment).filter(
+                Payment.gateway_order_id == payment_entity["order_id"]
+            ).with_for_update().first()
 
-        if event == "payment.captured":
-            if payment.status != "Paid":
-                payment.status = "Paid"
-                payment.gateway_payment_id = payment_entity["id"]
-                payment.order.status = "Confirmed"
+            if not payment:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Payment record not found"
+                )
 
-        elif event == "payment.failed":
-            if payment.status not in ["Paid", "Refunded"]:
-                payment.status = "Failed"
-                payment.gateway_payment_id = payment_entity["id"]
+            if event == "payment.captured":
+                if payment.status != "Paid":
+                    payment.status = "Paid"
+                    payment.gateway_payment_id = payment_entity["id"]
+                    payment.order.status = "Confirmed"
+
+            elif event == "payment.failed":
+                if payment.status not in ["Paid", "Refunded"]:
+                    payment.status = "Failed"
+                    payment.gateway_payment_id = payment_entity["id"]
+
+        elif event in ["refund.processed", "refund.failed"]:
+
+            refund_entity = event_data["payload"]["refund"]["entity"]
+
+            payment = db.query(Payment).filter(
+                Payment.gateway_payment_id == refund_entity["payment_id"]
+            ).with_for_update().first()
+
+            if not payment:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Payment record not found for refund"
+                )
+
+            if event == "refund.processed":
+                payment.status = "Refunded"
+
+            elif event == "refund.failed":
+                payment.status = "Refund Failed"
 
         db.commit()
 
         return {
-            "message": "Webhook processed successfully"
+            "message": "Webhook processed successfully",
+            "event": event
         }
 
     except HTTPException:
@@ -2241,6 +2268,7 @@ async def razorpay_webhook(
             status_code=500,
             detail="Webhook processing failed"
         )
+
 
 # FORGOT PASSWORD
 @app.post("/forgot-password")
